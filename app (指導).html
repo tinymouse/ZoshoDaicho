@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+
+    <title>蔵書台帳</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/onsenui@2.12.1/css/onsenui.css">
+    <link rel="stylesheet" href="https://unpkg.com/onsenui@2.12.1/css/onsen-css-components.css">
+    <script src="https://unpkg.com/onsenui@2.12.1/js/onsenui.min.js"></script>  
+
+    <script src="https://unpkg.com/jquery@2.2.4/dist/jquery.min.js"></script>
+    <script src="https://unpkg.com/dayjs@1.11.5/dayjs.min.js"></script>
+
+    <script src="https://unpkg.com/vue@2.7.10/dist/vue.min.js"></script>
+
+    <script src="https://unpkg.com/@ericblade/quagga2@1.7.0/dist/quagga.min.js"></script>
+  </head>
+  <body>
+    <!-- スプリッターコントロール
+    -->
+    <ons-splitter>
+      <ons-splitter-side id="menu"
+        page="menu.html" side='left' width='280px' collapse>
+      </ons-splitter-side>
+      </ons-splitter-content>
+
+        <!-- ナビゲーションコントロール    
+        -->
+        <ons-navigator id="navi" 
+          page="main.html">
+        </ons-navigator>
+
+      </ons-splitter-content>
+    </ons-splitter>
+
+    <!-- メインページ
+    -->
+    <template id="main.html">
+      <ons-page id="main_page">
+        <ons-toolbar>
+          <div class='left'>
+            <ons-toolbar-button v-on:click='showMenu()'><ons-icon icon="fa-bars"></ons-icon></ons-toolbar-button>
+          </div>
+          <div class='center'>蔵書台帳</div>
+          <div class='right'>
+            <ons-search-input v-on:click='doFind()' readonly='true'></ons-search-input> 
+          </div>
+        </ons-toolbar>
+        <!-- 追加機能 -->
+        <ons-fab v-on:click='doAdd()' position='bottom right'>
+          <ons-icon icon="fa-plus"></ons-icon>
+        </ons-fab>
+        <!-- 結果一覧 -->
+        <ons-list>
+          <template v-for='item in list'>
+            <ons-list-item modifier="tappable chevron">
+              <!-- 登録結果 -->
+              <template v-if="item.result">
+                <ons-row>
+                  <ons-col>{{ item.code }}</ons-col>
+                  <ons-col class="ellipsis">[
+                    <template v-if='item.result == "info found"'>情報が見つかりました</template>
+                    <template v-if='item.result == "info not found"'>情報が見つかりません</template>
+                    <template v-if='item.result == "info already exists"'>情報が登録済でした</template>
+                    <template v-if='item.result == "info added"'>情報が登録できました</template>
+                    <template v-if='item.result == "info updated"'>情報が更新できました</template>
+                    <template v-if='item.result == "add failed"'>情報が登録できませんでした</template>
+                    <template v-if='item.result == "code not correct"'>ISBN/JAN が不適切です</template>
+                  ]</ons-col>
+                </ons-row>
+                <ons-row>
+                  <ons-col class="full ellipsis bolder"><template v-if='item.info'>{{ item.info.title }}</template></ons-col>
+                </ons-row>
+              </template>
+              <!-- 検索結果 -->
+              <template v-else>
+                <ons-row>
+                  <ons-col class="full ellipsis bolder">{{ item.info.title }}</ons-col>
+                </ons-row>
+                <ons-row>
+                  <ons-col class="ellipsis">{{ item.info.author }}</ons-col>
+                  <ons-col class="ellipsis">{{ item.info.publisher }}</ons-col>
+                </ons-row>
+              </template>
+            </ons-list-item>
+          </template>
+        </ons-list>
+      </ons-page>
+    </template>
+
+    <!-- 情報ページ
+    -->
+    <template id="info.html">
+      <ons-page id="info_page">
+        <ons-toolbar>
+          <div class='left'>
+            <ons-back-button></ons-back-button>
+          </div>
+          <div class='center'>蔵書情報</div>
+          <div class='right'>
+            <ons-button v-on:click='addInfo()' v-bind:disabled='!canAdd()'><ons-icon icon="fa-check"></ons-icon> 追加</ons-button>
+          </div>
+        </ons-toolbar>
+        <!-- 入力ツール -->
+        <ons-bottom-toolbar>
+          <div>
+            <ons-button v-on:click='scanCode()'><ons-icon icon="fa-barcode"></ons-icon> ISBN</ons-button>
+            <ons-button v-on:click='inputCode()'><ons-icon icon="fa-keyboard"></ons-icon> ISBN</ons-button>
+          </div>
+        </ons-bottom-toolbar>
+        <!-- 入力エリア -->
+        <ons-list>
+          <ons-list-item>
+            <input v-model='current.code' class='text-input full' placeholder="ISBN/JAN"></input>
+          </ons-list-item>
+          <ons-list-item>
+            <input v-model='current.title' class='text-input full' placeholder="書名"></input>
+          </ons-list-item>
+          <ons-list-item>
+            <input v-model='current.author' class='text-input full' placeholder="著者"></input>
+          </ons-list-item>
+          <ons-list-item>
+            <input v-model='current.artist' class='text-input full' placeholder="アーティスト"></input>
+          </ons-list-item>
+          <ons-list-item>
+            <input v-model='current.publisher' class='text-input full' placeholder="出版社"></input>
+          </ons-list-item>
+          <ons-list-item>
+            <input v-model='current.date' class='text-input full' placeholder="出版日"></input>
+          </ons-list-item>
+          <ons-list-item>
+            <input v-model='current.price' class='text-input full' placeholder="価格"></input>
+          </ons-list-item>
+        </ons-list>
+        <!-- 情報の切替 -->
+        <div>
+          <ons-fab v-on:click='showPrev()' v-bind:disabled='!canPrev()' modifier="mini" class="fab-prev">
+            <ons-icon icon="fa-angle-left"></ons-icon>
+          </ons-fab>
+          <ons-fab v-on:click='showNext()' v-bind:disabled='!canNext()' modifier="mini" class="fab-next">
+            <ons-icon icon="fa-angle-right"></ons-icon>
+          </ons-fab>
+        </div>
+      </ons-page>
+    </template>
+
+    <!-- ISBN/JAN 入力ページ
+    -->
+    <template id="code.html">
+      <ons-page id="code_page">
+        <ons-toolbar>
+          <div class='left'>
+            <ons-back-button></ons-back-button>
+          </div>
+          <div class='center'>ISBN/JAN 入力</div>
+          <div class='right'>
+            <ons-button v-on:click='getInfo()'><ons-icon icon="fa-search"></ons-icon> 検索</ons-button>
+          </div>
+        </ons-toolbar>
+        <!-- 入力エリア -->
+        <ons-list>
+          <ons-list-item>
+            <input v-model='current.code' class='text-input full' placeholder="ISBN/JAN"></input>
+          </ons-list-item>
+          <ons-list-item>
+            <input v-model='current.title' class='text-input full' placeholder="書名"></input>
+          </ons-list-item>
+        </ons-list>
+      </ons-page>
+    </template>
+
+    <!-- バーコード読取
+    -->
+    <template id="scan.html">
+      <ons-page id="scan_page">
+        <ons-toolbar>
+          <div class="left"><ons-back-button></ons-back-button></div>
+          <div class="center">バーコード読取</div>
+        </ons-toolbar>
+        <!-- 入力エリア -->
+        <canvas></canvas>
+        <video autoplay muted playsinline controls></video>
+      </ons-page>
+    </template>
+
+    <!-- 検索条件ページ    
+    -->
+    <template id="find.html">
+      <ons-page id="find_page">
+        <ons-toolbar>
+          <div class='left'><ons-back-button></ons-back-button></div>
+          <div class='center'>検索条件</div>
+          <div class='right'>
+            <ons-button v-on:click='findInfos()'><ons-icon icon="fa-search"></ons-icon> 検索</ons-button>
+          </div>
+        </ons-toolbar>
+        <!-- 入力エリア -->
+        <ons-list>
+          <ons-list-item>
+            <input type="search"
+              v-model='current.keywords'
+              placeholder="キーワード" class="search-input full"
+            ></input>
+          </ons-list-item>
+        </ons-list>
+      </ons-page>
+    </template>
+    
+    <!-- サイドメニュー    
+    -->
+    <template id="menu.html">
+      <ons-page id="menu_page">
+      </ons-page>
+    </template>
+
+    <!-- 処理中
+    -->
+    <ons-modal id="waiting">
+      <div class='center'>
+        <ons-icon icon="md-spinner" size="28px" spin></ons-icon>
+      </div>
+    </ons-modal>
+  </body>
+
+  <!-------------- app.js -------------->
+
+  <script>
+
+    var app = {};
+
+    app.data = {
+      items: []    // 一覧画面で表示する
+    };
+    app.current = {
+      infos: []    // 情報画面で保持する
+    };
+
+    ons.ready(function(){
+
+      app.navi = document.querySelector('#navi');
+      app.menu = document.querySelector('#menu');
+
+      app.navi.options = { animation: 'slide' };  // ページ遷移のアニメーションを有効にする
+
+      app.pushPage = function(page) {
+        app.navi.pushPage(page, {
+          animation: 'none'  // ページ遷移のアニメーションは無効にする
+        })
+        .then(function(target){
+          console.log("pushPage().done");
+          $(target).addClass('push_slide'); // ページ遷移のアニメーションを適用する
+        });
+      };
+      $(document).on('animationend', '.push_slide', function(){  // アニメーションが終わったら無効にする
+        console.log(".push_slide.animationend");
+        $('.push_slide').css({ animation: 'none' });
+      });
+      app.popPage = function() {
+        app.navi.popPage();
+      };
+
+      // メインページ
+      //
+      $(document).on('init', '#main_page', function(e){
+        if ('__vue__' in e.target) return;  // Vue が作成済なら
+        console.log("#main_page.init", e);
+
+        app.data.items.splice(0, app.data.items.length);
+
+        new Vue({
+          el: '#main_page',
+          data: {
+            list: app.data.items
+          },
+          methods: {
+
+            // 「追加」
+            //
+            doAdd: function(){
+              console.log("doAdd()");
+              app.pushPage('info.html');
+            },
+
+            // 「検索」
+            //
+            doFind: function(){
+              console.log("addFind()");
+              app.pushPage('find.html');
+            },
+
+            // 「メニュー」
+            //
+            showMenu: function(){
+              console.log("showMenu()");
+              app.menu.open();
+            }
+          }
+        });
+      });
+      
+      $(document).on('show', '#main_page', function(){
+        console.log("#main_page.show");
+        $('#menu').attr('swipeable', true);
+      });
+      $(document).on('hide', '#main_page', function(){  // メインページでなかったらスワイプでメニュー画面を開けないようにする
+        console.log("#main_page.hide");
+        $('#menu').removeAttr('swipeable');        
+      });
+
+      // 情報ページ
+      //
+      $(document).on('init', '#info_page', function(e){
+        if ('__vue__' in e.target) return;  // Vue が作成済なら
+        console.log("#info_page.init", e);
+
+        app.data.current = {};  // ダミーのデータ
+
+        app.current.infos.splice(0, app.current.infos.length);
+        app.current.index = -1;
+
+       　var vm = new Vue({
+          el: '#info_page',
+          data: {
+            current: app.data.current
+          },
+          methods: {
+
+            // 「ISBN/JAN 入力」
+            //
+            inputCode: function(){
+              console.log("inputCode()");
+              app.pushPage('code.html');
+            },
+
+            // 「バーコード読取」
+            //
+            scanCode: function() {
+              console.log("scanCode()");
+              app.pushPage('scan.html');
+            },
+
+            // 「前」
+            //
+            showPrev: function(){
+              console.log("showPrev()", app.current.index);
+              if (!this.canPrev()) {
+                return;
+              }
+              app.current.index--;
+              Object.assign(app.data.current, app.current.infos[app.current.index]);
+              vm.$forceUpdate();
+            },
+            canPrev: function(){
+              return (app.current.index > 0);
+            },
+            // 「次」
+            //
+            showNext: function(){
+              console.log("showNext()", app.current.index);
+              if (!this.canNext()) {
+                return;
+              }
+              app.current.index++;
+              Object.assign(app.data.current, app.current.infos[app.current.index]);
+              vm.$forceUpdate();
+            },
+            canNext: function(){
+              return (app.current.infos.length > 0 && app.current.index < app.current.infos.length - 1);
+            },
+
+            // 「追加」
+            //
+            addInfo: function(){
+              console.log("addInfo()", app.data.current);
+
+              // 商品情報を追加する
+              //
+              $('#waiting').show();
+              google.script.run
+              .withSuccessHandler(function(result) {
+                console.log("addInfo() succeeded", result);
+                $('#waiting').hide();
+
+                var item = result;
+                app.data.items.push(item);  // クライアント側に表示する
+
+                ons.notification.toast("情報が追加できました", { timeout: 1000 })                
+                app.navi.popPage();
+              })
+              .withFailureHandler(function(result) {
+                console.log("addInfo() failed", result);
+                $('#waiting').hide();
+                ons.notification.alert("追加に失敗しました");
+              })
+              .doAddInfo(app.data.current);  // 商品情報を追加する
+            },
+            canAdd: function(){
+              return true;
+            },
+          }
+        });
+
+        $('#info_page').on('show', function(){
+          console.log("#info_page.show");
+          vm.$forceUpdate();
+        });
+      });
+
+      // ISBN/JAN 入力ページ
+      //
+      $(document).on('init', '#code_page', function(e){
+        if ('__vue__' in e.target) return;  // Vue が作成済なら
+        console.log("#code_page.init", e);
+
+        var current = {};
+
+        new Vue({
+          el: '#code_page',
+          data: {
+            current: current
+          },
+          methods: {
+
+            // 「検索」
+            //
+            getInfo: function(){
+              console.log("getInfo()", this.current);
+
+              // 商品情報を取得
+              //
+              $('#waiting').show();
+              google.script.run
+              .withSuccessHandler(function(result){
+                console.log("getInfos() succeeded", result);
+                $('#waiting').hide();
+                app.current.infos.splice(0, app.current.infos.length);  // 情報ページで保持している情報をクリア
+                $.extend(app.current.infos, result);  // 情報ページで保持している情報にコピー
+                for (key in app.data.current) delete app.data.current[key];  // 情報ページで表示している情報をクリア
+                if (result && result.length > 0) {
+                  app.current.index = 0;
+                  Object.assign(app.data.current, app.current.infos[app.current.index]);  // 情報ページで表示する情報をセット
+                }
+                else {
+                  app.current.index = -1;
+                  ons.notification.toast("情報がありませんでした", { timeout: 1000 });
+                }
+                app.popPage();
+              })
+              .withFailureHandler(function(result){
+                console.log("getInfos() failed", result);
+                $('#waiting').hide();
+                ons.notification.alert("取得に失敗しました");
+              })
+              .getInfos(this.current.code, this.current.title);  // 商品情報を取得
+            }
+          }
+        });
+      });
+
+      // バーコード読取
+      //
+      $(document).on('init', '#scan_page', function(e){
+        console.log("#scan_page.init", e);
+
+        var video = document.querySelector('#scan_page video');
+        var canvas = document.querySelector('#scan_page canvas');
+        var buf = document.createElement('canvas');
+
+        navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'environment',
+          },
+          audio: false
+        })
+        .then(function(stream){
+          console.log("getUserMedia() succeeded");
+          video.srcObject = stream;
+          video.play();
+
+          var isDetecting = false;
+
+          timer = setInterval(function(){
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, video.videoWidth, video.videoHeight, 0, 0, canvas.width, canvas.height);
+
+            var box = {
+              x: 50,
+              h: 100
+            };
+            box.y = (canvas.height - box.h) / 2;
+            box.w = (canvas.width - box.x * 2);
+
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgb(255,0,0)';
+            ctx.lineWidth = 2;
+            ctx.rect(
+              box.x, box.y, box.w, box.h
+            );
+            ctx.stroke();
+
+            if (isDetecting) return;
+            isDetecting = true;
+            console.log("Detecting");
+
+            buf.width = box.w;
+            buf.height = box.h;
+            buf.getContext('2d').drawImage(canvas, 
+              box.x, box.y, box.w, box.h,
+              0, 0, box.w, box.h
+            );
+            buf.toBlob(function(blob){
+              var reader = new FileReader();
+              reader.readAsDataURL(blob);
+              reader.onload = function(){
+
+                Quagga.decodeSingle({
+                  decoder: {
+                    readers: [
+                      "ean_reader"
+                    ],
+                  },
+                  src: reader.result
+                },
+                function(result){
+                  if (result && result.codeResult) {  // バーコードが取得できた
+                    console.log("Quagga.decodeSingle() succeeded", result);
+
+                    var code = result.codeResult.code;
+                    video.pause();
+                    clearInterval(timer);
+
+                    // 商品情報を取得
+                    //
+                    $('#waiting').show();
+                    google.script.run
+                    .withSuccessHandler(function(result) {
+                      console.log("getInfos() succeeded", result);
+                      $('#waiting').hide();
+                      app.current.infos.splice(0, app.current.infos.length);  // 情報ページで保持している情報をクリア
+                      $.extend(app.current.infos, result);  // 情報ページで保持している情報にコピー
+                      for (key in app.data.current) delete app.data.current[key];  // 情報ページで表示している情報をクリア
+                      if (result && result.length > 0) {
+                        app.current.index = 0;
+                        Object.assign(app.data.current, app.current.infos[app.current.index]);  // 情報ページで表示する情報をセット
+                      }
+                      else {
+                        app.current.index = -1;
+                        ons.notification.toast("情報がありませんでした", { timeout: 1000 });
+                      }
+                      app.popPage();
+                    })
+                    .withFailureHandler(function(result) {
+                      console.log("getInfos() failed", result);
+                      $('#waiting').hide();
+                      ons.notification.alert("取得に失敗しました");
+                    })
+                    .getInfos(code, null);  // 商品情報を読込
+                  }
+                  else {  // バーコードが取得できなかった
+                    console.log("Quagga.decodeSingle() failed", result);
+                    isDetecting = false;
+                  }
+                });
+              };
+            });
+          }, 200);
+        })
+        .catch(function(e){
+          console.log("getUserMedia() failed", e);
+          ons.notification.toast("読取に失敗しました", { timeout:1000 });
+          app.navi.popPage();
+        });
+      });
+
+      // 検索条件ページ
+      //
+      $(document).on('init', '#find_page', function(e){
+        if ('__vue__' in e.target) return;  // Vue が作成済なら
+        console.log("#find_page.init");
+
+        var current = {};
+
+        var vm = new Vue({
+          el: '#find_page',
+          data: {
+            current: current,
+          },
+          methods: {
+
+            // 「検索」
+            //
+            findInfos: function() {
+              console.log("findInfos()");
+
+              // 商品情報を取得
+              //
+              $('#waiting').show();
+              google.script.run
+              .withSuccessHandler(function(result) {
+                console.log("findInfos() succeeded", result);
+                $('#waiting').hide();
+
+                app.data.items.splice(0, app.data.items.length); 
+                if (result.result == "info found") {
+                  result.infos.forEach(function(info){
+                    var item = {
+                      code: info.code,
+                      info: info
+                    };
+                    app.data.items.push(item);
+                  });
+                }
+                else {
+                  ons.notification.toast("該当する商品がありませんでした", { timeout:1000 });
+                }
+
+                app.navi.popPage();
+              })
+              .withFailureHandler(function(result) {
+                console.log("findInfos() failed", result);
+                $('#waiting').hide();
+                ons.notification.alert("検索に失敗しました", { title:"蔵書台帳" });
+              })
+              .doFind(current.keywords);  // 情報を検索
+            },
+          },
+        });
+      });
+    });
+  </script>
+
+  <!-------------- app.css -------------->
+
+  <style>
+    /* ツールバー */
+    .toolbar {
+      height: 56px;
+    }
+    .toolbar + .page__background {
+      top: 56px;
+    }
+    .toolbar + .page__background + .page__content {
+      top: 56px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+    }
+    .toolbar__right {
+      padding: 0px 4px;
+    }
+
+    /* ボトムツールバー */
+   .bottom-bar {
+      height: 56px;
+    }
+    .page-with-bottom-toolbar > .page__content {
+      bottom: 56px;
+    }
+    .bottom-bar {
+      display: flex;
+      align-items: center;
+    }
+    .bottom-bar > div {
+      padding: 0px 4px;
+    }
+
+    /* 情報の切替 */
+    #info_page .fab-prev {
+        position: fixed;
+        top: 50%;
+        bottom: 50%;
+        left: 10px;
+        right: auto;
+    }
+    #info_page .fab-next {
+        position: fixed;
+        top: 50%;
+        bottom: 50%;
+        left: auto;
+        right: 10px;
+    }
+
+    /* 一覧表示 */
+    #main_page ons-list-item ons-row {
+      padding: 4px 0px;
+    }
+    #main_page ons-list-item > div {
+      width: 100%;
+    }
+    .ellipsis {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 入力エリア */
+    .full {
+      width: 100%;
+    }
+    .bolder {
+        font-weight: bolder;
+    }
+    .search-input {
+      height: 44px;
+      vertical-align: middle;
+    } 
+
+    /* バーコード読取 */
+    #scan_page .page__content {
+      padding: 8px;
+      display: flex;
+      align-items: center;
+    }
+    #scan_page canvas {
+      width: 100%;
+      height: auto;
+    }
+    #scan_page video {
+      display: none;
+    }
+
+    /* ページを開くときのアニメーション */
+    .push_slide {
+      animation: push_slide 0.4s;      
+    }
+    @keyframes push_slide {
+      from { transform: translateX(100%); } 
+      to { transform: translateX(0px); }
+    }
+  </style>
+</html>
